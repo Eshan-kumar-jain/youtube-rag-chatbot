@@ -4,7 +4,9 @@ Chat with any YouTube video. Paste a link, ask questions, and get answers **grou
 
 Works with **Hindi and other non-English videos**: the transcript is translated to English before indexing, and answers can be given in English or Hindi.
 
-**Live demo:** _add your Streamlit link here_
+![Demo](demo.png)
+
+> **Live app:** _add your Streamlit link here_. The hosted version may not be able to fetch transcripts, because YouTube blocks cloud servers ([why](#why-youtube-blocks-the-hosted-app)). The app works fully when run locally.
 
 ---
 
@@ -14,6 +16,24 @@ Works with **Hindi and other non-English videos**: the transcript is translated 
 2. The app fetches the transcript, translates it if needed, splits it into topic-based chunks and indexes them in FAISS.
 3. Ask anything: *"Summarise this video"*, *"Is Brighton discussed?"*, *"What did he say about the midfield?"*
 4. Every answer cites its sources as links like **[12:47]**. Click one to open the video at that second.
+
+## Example
+
+**Video:** *"India's Newest Fighter: What Tejas Mk1A Does That the JF-17..."* (Military Verified)
+
+**Question:** *Is the Tejas Mk1A better than the JF-17?*
+
+**Answer (abridged):**
+> I don't know from the transcript whether the Tejas Mk1A is definitively "better" than the JF-17, because the video frames the comparison as "on paper" vs "combat proof." [17:45] [10:26]
+>
+> - **On paper, Mk1A is strong:** AESA radar, Astra missile, jammer pod, chaff and flares, air-to-air refuelling. [17:45]
+> - **But combat proof is limited:** "Almost none of this is combat-proven"... "Its squadron hours are still zero." [17:45]
+> - **The Mk1A may be closer than ahead:** it "only catches up" and "draws level with Pakistan's JF-17 Block III, not ahead of the J-10C." [10:26] [17:45]
+
+What this shows:
+- **Grounded answers:** the model doesn't give its own opinion on an opinion question. It reports what the speaker actually says.
+- **Quotes plus clickable timestamps**, so every claim can be checked in the video.
+- **Honest uncertainty:** when the transcript doesn't support a clear verdict, it says so instead of making one up.
 
 ## Features
 
@@ -70,6 +90,15 @@ python -m streamlit run app.py
 
 It opens at `http://localhost:8501`. You can also launch it from the last cell of the notebook.
 
+**Windows one-click launcher (optional):** create a `start_chatbot.bat` file (keep it out of the repo):
+```bat
+@echo off
+cd /d "C:\path\to\youtube-rag-chatbot"
+"C:\path\to\your\env\python.exe" -m streamlit run app.py
+pause
+```
+Then double-click it to start the app.
+
 ## Deploy on Streamlit Community Cloud
 
 1. Push the repo to GitHub. `.env` is excluded by `.gitignore`; never commit your API key.
@@ -80,7 +109,33 @@ It opens at `http://localhost:8501`. You can also launch it from the last cell o
    ```
 4. Click **Deploy**.
 
-**Note:** YouTube often blocks transcript requests from cloud servers. If the deployed app reports "YouTube blocked the transcript request", run it locally, or add a residential proxy to the secrets (`WEBSHARE_PROXY_USERNAME` / `WEBSHARE_PROXY_PASSWORD`, or `PROXY_URL`).
+**Note:** the deployed app will probably show *"YouTube blocked the transcript request"*. See the next section.
+
+## Why YouTube blocks the hosted app
+
+The app works on a laptop but usually fails on Streamlit Cloud. The code is the same in both places; the difference is **where the request comes from**.
+
+| | Running locally | Running on Streamlit Cloud |
+|---|---|---|
+| IP address | Home or mobile internet (**residential**) | Data-centre (**cloud**: AWS, GCP...) |
+| How YouTube sees it | A normal viewer | Probably a bot or scraper |
+| Result | ✅ Transcript returned | ❌ `RequestBlocked` / `IpBlocked` |
+
+YouTube blocks most data-centre IP ranges on purpose to stop large-scale scraping, so any app hosted on a cloud platform (Streamlit Cloud, Hugging Face Spaces, Render, AWS) hits the same limit. Commercial "chat with YouTube" products get around it by paying for residential proxy networks. Google's own tools avoid it because Google owns YouTube.
+
+**Options:**
+1. **Run locally** (free, works for any video with captions). This is how the app is used now.
+2. **Residential proxy** (paid, about $3–6/month). Buy a *rotating residential* plan (e.g. Webshare) and add it to the app secrets:
+   ```toml
+   WEBSHARE_PROXY_USERNAME = "..."
+   WEBSHARE_PROXY_PASSWORD = "..."
+   # or any other proxy:
+   # PROXY_URL = "http://user:pass@host:port"
+   ```
+   The app picks these up automatically; no code change is needed.
+3. **Transcript upload fallback** (planned): let users upload a caption file (`.srt`/`.vtt`) when the link is blocked.
+
+**Videos without captions:** some videos have no captions at all (no CC button on YouTube). The app reports *"This video has no captions"*. Supporting them would need speech-to-text on the audio (e.g. OpenAI `gpt-4o-mini-transcribe`), which is listed under next steps.
 
 ## Settings in the app
 
@@ -105,6 +160,8 @@ It opens at `http://localhost:8501`. You can also launch it from the last cell o
 
 ## Limitations and next steps
 
+- **Videos without captions:** add a speech-to-text fallback (download the audio and transcribe it).
+- **Hosted transcript access:** add the caption-file upload fallback, or a residential proxy (see above).
 - **Whole-video summaries:** RAG sends only the top-k chunks to the LLM, so long videos get partial summaries. Next: map-reduce summarisation and routing summary questions to it.
 - **Conversation memory in answers:** chat history currently feeds query rewriting, not the answer step, so replies about the bot's own previous answers ("so you missed it?") are weak.
 - **Evaluation:** add a small test set and measure faithfulness and context precision with RAGAS or MLflow judges.
